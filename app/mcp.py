@@ -1,7 +1,8 @@
 import logging
-from typing import Dict, Any, List
+from typing import Dict, Any
 from fastmcp import FastMCP
 from app.tools.send_message import send_message
+
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +49,6 @@ async def send_whatsapp_message(
         # Log the operation
         logger.info(f"Attempting to send WhatsApp message to {contact}")
 
-        # Call the synchronous send_message function
         result = await send_message(contact.strip(), message.strip(), timeout)
 
         # Log the result

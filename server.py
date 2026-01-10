@@ -1,3 +1,8 @@
+import asyncio
+
+asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+print(asyncio.get_event_loop_policy())
+
 import uvicorn
 import logging
 
