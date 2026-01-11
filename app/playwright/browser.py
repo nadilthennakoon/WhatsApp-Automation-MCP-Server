@@ -367,3 +367,29 @@ async def check_auth_status() -> Dict[str, Any]:
 async def wait_for_authentication(timeout: int = 300) -> Dict[str, Any]:
     """Wait for authentication to complete"""
     return await _browser_manager.wait_for_authentication(timeout)
+
+
+async def cleanup_browser() -> Dict[str, Any]:
+    """
+    Close browser and clean up resources.
+
+    Returns:
+        dict: {
+            'success': bool,
+            'message': str
+        }
+    """
+    try:
+        await _browser_manager.cleanup()
+        logger.info("Browser cleaned up successfully")
+        return {
+            "success": True,
+            "message": "Browser closed and resources cleaned up successfully",
+        }
+    except Exception as e:
+        logger.error(f"Error during browser cleanup: {e}")
+        return {
+            "success": False,
+            "message": f"Error closing browser: {str(e)}",
+            "error": str(e),
+        }

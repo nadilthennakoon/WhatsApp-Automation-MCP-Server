@@ -13,6 +13,8 @@ from typing import Dict, Any
 
 from app.tools.auth import check_auth_status, wait_for_auth
 from app.tools.send_message import send_message
+from app.tools.read_chat import read_chat
+from app.playwright.browser import cleanup_browser
 from app.utils.qr_code_page import create_qr_code_page
 from app.config.logging import get_logger
 
@@ -185,4 +187,132 @@ async def send_whatsapp_message(
             "success": False,
             "error": "UNEXPECTED_ERROR",
             "message": f"Unexpected error: {str(e)}",
+        }
+
+
+@mcp.tool(
+    name="read_whatsapp_chat",
+    description="Read chat messages from a WhatsApp contact to see conversation history and check for replies",
+)
+async def read_whatsapp_chat(contact: str, limit: int = 50) -> Dict[str, Any]:
+    """
+    Read chat messages from a WhatsApp contact.
+
+    This allows you to:
+    - View conversation history
+    - Check if someone has replied to your messages
+    - See timestamps of messages
+    - Monitor ongoing conversations
+
+    Args:
+        contact: Contact name to read messages from (must match exactly)
+        limit: Maximum number of recent messages to retrieve (default: 50, max: 100)
+
+    Returns:
+        dict: {
+            'success': bool,
+            'contact': str,
+            'messages': List[dict],  # List of messages with sender, text, time
+            'message_count': int,
+            'message': str
+        }
+
+    Example:
+        >>> result = await read_whatsapp_chat("John", limit=20)
+        >>> for msg in result['messages']:
+        >>>     print(f"{msg['sender']} ({msg['time']}): {msg['text']}")
+    """
+    try:
+        # Validate inputs
+        if not contact or not contact.strip():
+            raise ValueError("Contact name cannot be empty")
+
+        if limit < 1 or limit > 100:
+            raise ValueError("Limit must be between 1 and 100")
+
+        logger.info(f"Reading chat with {contact} (limit: {limit})")
+
+        result = await read_chat(contact.strip(), limit)
+
+        if result["success"]:
+            logger.info(
+                f"Successfully read {result['message_count']} messages from {contact}"
+            )
+        else:
+            logger.error(
+                f"Failed to read chat from {contact}: {result.get('message', 'Unknown error')}"
+            )
+
+        return result
+
+    except ValueError as e:
+        logger.error(f"Validation error: {e}")
+        return {
+            "success": False,
+            "contact": contact,
+            "messages": [],
+            "message_count": 0,
+            "error": "VALIDATION_ERROR",
+            "message": str(e),
+        }
+    except Exception as e:
+        logger.error(f"Unexpected error in read_whatsapp_chat: {e}")
+        return {
+            "success": False,
+            "contact": contact,
+            "messages": [],
+            "message_count": 0,
+            "error": "UNEXPECTED_ERROR",
+            "message": f"Unexpected error: {str(e)}",
+        }
+
+
+@mcp.tool(
+    name="close_whatsapp_browser",
+    description="Close the WhatsApp browser and clean up resources. Use this when you're done with WhatsApp operations to free up memory.",
+)
+async def close_whatsapp_browser() -> Dict[str, Any]:
+    """
+    Close the WhatsApp browser and clean up all resources.
+
+    This will:
+    - Close the browser window
+    - Stop Playwright
+    - Free up system resources
+    - End the WhatsApp session (will need to re-authenticate next time)
+
+    Use this when:
+    - User is done with WhatsApp operations
+    - Want to free up memory/resources
+    - Ending a session
+
+    Returns:
+        dict: {
+            'success': bool,
+            'message': str
+        }
+
+    Example:
+        >>> result = await close_whatsapp_browser()
+        >>> print(result['message'])
+        'Browser closed and resources cleaned up successfully'
+    """
+    try:
+        logger.info("Closing WhatsApp browser...")
+
+        result = await cleanup_browser()
+
+        if result["success"]:
+            logger.info("WhatsApp browser closed successfully")
+        else:
+            logger.error(f"Failed to close browser: {result.get('message')}")
+
+        return result
+
+    except Exception as e:
+        logger.error(f"Unexpected error closing browser: {e}")
+        return {
+            "success": False,
+            "message": f"Unexpected error: {str(e)}",
+            "error": "UNEXPECTED_ERROR",
         }
