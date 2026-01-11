@@ -22,7 +22,7 @@ A personal project for automating WhatsApp Web through AI assistants like Claude
 
 ```bash
 # Clone the repository
-git clone <your-repo-url>
+git clone https://github.com/Nadil-Dulnidu/whatsApp-automation-mcp-server.git
 cd whatsApp-automation-mcp-server
 
 # Create virtual environment
@@ -38,7 +38,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 
 # Install Playwright browsers
-playwright install chromium
+playwright install
 ```
 
 ### 2. Start the Server
@@ -51,17 +51,12 @@ python server.py
 
 Add to your Claude Desktop config file:
 
-**Windows:** `%APPDATA%\Claude\claude_desktop_config.json`  
-**Mac:** `~/Library/Application Support/Claude/claude_desktop_config.json`
-
 ```json
 {
   "mcpServers": {
     "whatsapp": {
-      "command": "c:/path/to/whatsApp-automation-mcp-server/.venv/Scripts/python.exe",
-      "args": [
-        "c:/path/to/whatsApp-automation-mcp-server/server.py"
-      ]
+      "command": "npx",
+      "args": ["mcp-remote", "http://localhost:8000/api/mcp"]
     }
   }
 }
@@ -263,12 +258,20 @@ Uses `.first` selector to handle multiple matches and avoid errors.
 
 ### Environment Variables
 
-```bash
-# Optional: Custom session storage path
-WHATSAPP_STORAGE_PATH=storage/sessions
-
-# Optional: Logging level
-LOG_LEVEL=INFO
+```json
+{
+  "logging": {
+    "level": "INFO",
+    "dir": "logs",
+    "file": "whatsapp-automation.log",
+    "max_bytes": 10485760,
+    "backup_count": 2
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8000
+  }
+}
 ```
 
 ### Browser Settings
@@ -305,21 +308,6 @@ The browser runs in headless mode with:
 
 ---
 
-## � Updates & Improvements
-
-### Recent Fixes
-- ✅ Fixed message direction detection
-- ✅ Added multiline message support
-- ✅ Fixed strict mode violations
-- ✅ Added HTML QR viewer
-- ✅ Added browser cleanup tool
-
-### Removed Features
-- ❌ `watch_inbox` - Removed for simplicity
-- ❌ QR auto-refresh - Not needed with HTML viewer
-
----
-
 ## � Notes
 
 - This is a **personal project** for learning and automation
@@ -327,21 +315,6 @@ The browser runs in headless mode with:
 - Session data stored locally in `storage/sessions/`
 - Browser runs headless (no visible window)
 - QR codes open in your default browser for scanning
-
----
-
-## 🙏 Credits
-
-Built with:
-- **Playwright** - Browser automation
-- **FastMCP** - MCP server framework
-- **WhatsApp Web** - Web interface
-
----
-
-## � License
-
-MIT License - Feel free to use and modify!
 
 ---
 
