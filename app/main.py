@@ -3,9 +3,9 @@ from app.tools.watch_inbox import watch_inbox
 from app.tools.send_message import send_message
 from app.mcp import mcp
 from typing import List, Dict, Any
-import logging
+from app.config.logging import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 mcp_app = mcp.http_app(path="/mcp")
 
@@ -17,6 +17,11 @@ app = FastAPI(
 @app.get("/")
 async def root():
     return {"message": "WhatsApp Automation MCP Server"}
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok", "message": "WhatsApp Automation MCP Server is running"}
 
 
 # Global WebSocket clients for real-time message broadcasting

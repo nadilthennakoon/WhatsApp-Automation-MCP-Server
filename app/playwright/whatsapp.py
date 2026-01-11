@@ -3,8 +3,9 @@ import asyncio
 from playwright.async_api import Page, TimeoutError as PlaywrightTimeoutError
 from app.exceptions.whatsapp_exception import WhatsAppError
 from typing import Callable, List, Awaitable, Union
+from app.config.logging import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 async def open_chat(page: Page, name: str, timeout: int = 30000) -> bool:

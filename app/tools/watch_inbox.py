@@ -1,9 +1,9 @@
-import logging
 from typing import Dict, Any, Callable, Awaitable, Union
 from app.playwright.whatsapp import watch_inbox as start_whatsapp_monitoring
 from app.playwright.browser import get_page
+from app.config.logging import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 async def watch_inbox(
