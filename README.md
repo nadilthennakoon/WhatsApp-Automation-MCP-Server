@@ -1,63 +1,18 @@
 # WhatsApp Automation MCP Server
 
-**Production-ready Model Context Protocol (MCP) server for WhatsApp Web automation**
-
-Control WhatsApp Web programmatically through AI assistants (Claude, ChatGPT, etc.) with fully headless operation and QR code extraction.
+A personal project for automating WhatsApp Web through AI assistants like Claude Desktop using the Model Context Protocol (MCP).
 
 ---
 
 ## 🌟 Features
 
-- ✅ **Fully Headless Operation** - Runs without GUI in production environments
-- 🔐 **Smart Authentication** - Automatic QR code extraction and status checking
-- 📱 **Production-Ready** - Works on servers, Docker, and headless environments
-- 🤖 **MCP Integration** - Seamless integration with Claude Desktop and other MCP clients
-- 🔄 **Session Persistence** - Maintains authentication across restarts
-- 📨 **Message Automation** - Send messages programmatically
-- 🎯 **Type-Safe** - Full Python typing for better IDE support
-
----
-
-## 🏗️ Architecture
-
-### Headless Authentication Flow
-
-```
-┌─────────────────┐
-│   MCP Client    │ (Claude Desktop, etc.)
-│  (User's Tool)  │
-└────────┬────────┘
-         │ 1. check_whatsapp_auth()
-         ▼
-┌─────────────────┐
-│   MCP Server    │ (This application)
-│   (Headless)    │
-└────────┬────────┘
-         │ 2. Extract QR as base64
-         ▼
-┌─────────────────┐
-│  WhatsApp Web   │ (Headless browser)
-│   (Playwright)  │
-└────────┬────────┘
-         │ 3. Return QR to client
-         ▼
-┌─────────────────┐
-│  User Scans QR  │ (With phone)
-└────────┬────────┘
-         │ 4. wait_for_whatsapp_auth()
-         ▼
-┌─────────────────┐
-│  Authenticated  │ ✅
-└─────────────────┘
-```
-
-**Why Headless + QR Extraction?**
-
-1. **Server Deployment** - Works on headless Linux servers, Docker, cloud VMs
-2. **MCP Architecture** - Server doesn't need display access
-3. **User Control** - QR code shown to user in their MCP client (Claude Desktop)
-4. **Production-Ready** - No browser window management, no X11 required
-5. **Scalable** - Can run multiple instances without display conflicts
+- 📱 **Headless WhatsApp** - Runs WhatsApp Web in background without opening browser windows
+- 🔐 **Smart Authentication** - Auto-opens QR code in browser for easy scanning
+- � **Send Messages** - Send WhatsApp messages through natural language
+- 📖 **Read Chats** - View conversation history and check for replies
+- 🤖 **Claude Integration** - Control WhatsApp directly from Claude Desktop
+- 🔄 **Session Persistence** - Stay logged in across restarts
+- 🧹 **Clean Shutdown** - Properly close browser and free resources
 
 ---
 
@@ -72,7 +27,12 @@ cd whatsApp-automation-mcp-server
 
 # Create virtual environment
 python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+
+# Activate it
+# Windows:
+.venv\Scripts\activate
+# Linux/Mac:
+source .venv/bin/activate
 
 # Install dependencies
 pip install -r requirements.txt
@@ -81,161 +41,117 @@ pip install -r requirements.txt
 playwright install chromium
 ```
 
-### 2. Run Demo Authentication
-
-Test the headless authentication flow:
-
-```bash
-python demo_auth.py
-```
-
-This will:
-1. Check if WhatsApp is authenticated
-2. Extract QR code and save as `whatsapp_qr.png`
-3. Wait for you to scan the QR with your phone
-4. Confirm authentication success
-
-### 3. Start MCP Server
+### 2. Start the Server
 
 ```bash
 python server.py
 ```
 
-### 4. Configure MCP Client (e.g., Claude Desktop)
+### 3. Configure Claude Desktop
 
-Add to your MCP settings (`claude_desktop_config.json`):
+Add to your Claude Desktop config file:
+
+**Windows:** `%APPDATA%\Claude\claude_desktop_config.json`  
+**Mac:** `~/Library/Application Support/Claude/claude_desktop_config.json`
 
 ```json
 {
   "mcpServers": {
     "whatsapp": {
-      "command": "python",
-      "args": ["c:/path/to/whatsApp-automation-mcp-server/server.py"],
-      "env": {
-        "WHATSAPP_STORAGE_PATH": "storage/sessions"
-      }
+      "command": "c:/path/to/whatsApp-automation-mcp-server/.venv/Scripts/python.exe",
+      "args": [
+        "c:/path/to/whatsApp-automation-mcp-server/server.py"
+      ]
     }
   }
 }
 ```
 
+**Important:** Use your actual paths!
+
+### 4. Restart Claude Desktop
+
+Close and reopen Claude Desktop to load the MCP server.
+
 ---
 
-## 🔧 MCP Tools
+## 💬 Usage Examples
+
+### First Time Setup
+
+```
+You: "Check if WhatsApp is authenticated"
+
+Claude: Let me check...
+        [Browser opens with QR code]
+        Please scan the QR code with your WhatsApp mobile app.
+
+You: [Scan QR code with phone]
+
+Claude: ✅ WhatsApp is now authenticated!
+```
+
+### Send Messages
+
+```
+You: "Send 'Meeting at 3pm tomorrow' to John on WhatsApp"
+
+Claude: ✅ Message sent to John!
+```
+
+### Read Conversations
+
+```
+You: "Read my WhatsApp chat with Sarah"
+
+Claude: Here are your recent messages with Sarah:
+        
+        1. You (10:25 AM): "Hey, how are you?"
+        2. Sarah (10:30 AM): "I'm good! How about you?"
+        3. You (10:31 AM): "Great! Want to grab coffee?"
+        
+        Total: 3 messages
+```
+
+### Check for Replies
+
+```
+You: "Did Mike reply to my message?"
+
+Claude: Yes! Mike replied 5 minutes ago: "Sure, I'll be there!"
+```
+
+### Close Browser
+
+```
+You: "I'm done with WhatsApp, close it"
+
+Claude: ✅ WhatsApp browser closed! Resources freed.
+```
+
+---
+
+## 🔧 Available Tools
 
 ### 1. `check_whatsapp_auth`
+Check authentication and scan QR code if needed.
 
-Check authentication status and get QR code if needed.
-
-**Returns:**
-```json
-{
-  "authenticated": false,
-  "qr_code": "iVBORw0KGgoAAAANS...",  // base64 PNG
-  "message": "Scan QR code to authenticate"
-}
-```
-
-**Usage in Claude:**
-```
-User: Check if WhatsApp is authenticated
-Claude: [calls check_whatsapp_auth()]
-        Here's the QR code to scan: [displays base64 image]
-```
-
-### 2. `wait_for_whatsapp_auth`
-
-Poll for authentication completion after QR scan.
+### 2. `send_whatsapp_message`
+Send a message to any contact.
 
 **Parameters:**
-- `timeout` (int): Maximum seconds to wait (default: 300)
+- `contact`: Contact name (must match exactly)
+- `message`: Message text (supports multiline)
 
-**Returns:**
-```json
-{
-  "authenticated": true,
-  "message": "WhatsApp authenticated successfully",
-  "elapsed_time": 15.3
-}
-```
-
-### 3. `send_whatsapp_message`
-
-Send a message to a WhatsApp contact.
+### 3. `read_whatsapp_chat`
+Read conversation history with a contact.
 
 **Parameters:**
-- `contact` (str): Contact name
-- `message` (str): Message text
-- `timeout` (int): Timeout in milliseconds (default: 30000)
+- `contact`: Contact name
+- `limit`: Number of messages (default: 50, max: 100)
 
-**Returns:**
-```json
-{
-  "success": true,
-  "message": "Message sent successfully to John",
-  "contact": "John",
-  "message_length": 12
-}
-```
-
----
-
-## 💡 Usage Examples
-
-### Example 1: First-Time Authentication
-
-```python
-import asyncio
-from app.playwright.browser import check_auth_status, wait_for_authentication
-
-async def authenticate():
-    # Check status
-    status = await check_auth_status()
-    
-    if not status['authenticated']:
-        # Save QR code
-        qr_code = status['qr_code']
-        with open('qr.png', 'wb') as f:
-            f.write(base64.b64decode(qr_code))
-        
-        print("Scan qr.png with your phone")
-        
-        # Wait for authentication
-        result = await wait_for_authentication(timeout=300)
-        print(f"Authenticated: {result['authenticated']}")
-
-asyncio.run(authenticate())
-```
-
-### Example 2: Send Message
-
-```python
-from app.tools.send_message import send_message
-
-async def send():
-    result = await send_message(
-        contact="John Doe",
-        text="Hello from automation!",
-        timeout=30000
-    )
-    print(result)
-
-asyncio.run(send())
-```
-
-### Example 3: MCP Client (Claude)
-
-```
-User: "Send a WhatsApp message to John saying 'Meeting at 3pm'"
-
-Claude: Let me check if WhatsApp is authenticated first.
-        [calls check_whatsapp_auth()]
-        
-        WhatsApp is authenticated! Sending the message now.
-        [calls send_whatsapp_message(contact="John", message="Meeting at 3pm")]
-        
-        ✅ Message sent successfully to John!
-```
+### 4. `close_whatsapp_browser`
+Close browser and free up resources.
 
 ---
 
@@ -244,191 +160,189 @@ Claude: Let me check if WhatsApp is authenticated first.
 ```
 whatsApp-automation-mcp-server/
 ├── app/
-│   ├── config/           # Logging configuration
-│   ├── exceptions/       # Custom exceptions
+│   ├── config/           # Logging setup
 │   ├── playwright/
-│   │   ├── browser.py    # 🔥 Headless browser manager with QR extraction
-│   │   └── whatsapp.py   # WhatsApp-specific automation
+│   │   ├── browser.py    # Browser management & QR extraction
+│   │   └── whatsapp.py   # WhatsApp automation logic
 │   ├── tools/
-│   │   ├── auth.py       # 🆕 Authentication tools
+│   │   ├── auth.py       # Authentication tools
 │   │   ├── send_message.py
-│   │   └── watch_inbox.py
-│   ├── mcp.py           # 🔥 MCP tool definitions
-│   └── main.py
+│   │   └── read_chat.py
+│   ├── utils/
+│   │   └── qr_code_page.py  # HTML QR viewer
+│   └── mcp.py           # MCP tool definitions
 ├── storage/
-│   └── sessions/        # Persistent browser sessions
-├── demo_auth.py         # 🆕 Authentication demo
+│   └── sessions/        # WhatsApp session data
 ├── server.py            # MCP server entry point
 └── requirements.txt
 ```
 
 ---
 
-## 🔐 Authentication Details
+## 🔐 How Authentication Works
 
-### How It Works
+1. **First Time:**
+   - Server checks if authenticated
+   - If not, extracts QR code from WhatsApp Web
+   - Generates beautiful HTML page with QR
+   - Opens in your default browser
+   - You scan with your phone
+   - Session saved to `storage/sessions/`
 
-1. **Headless Browser Launch**
-   - Playwright launches Chromium in headless mode
-   - Persistent context maintains session across restarts
-   - Storage path: `storage/sessions/`
+2. **Next Time:**
+   - Server loads saved session
+   - Automatically authenticated
+   - No QR scan needed!
 
-2. **QR Code Detection**
-   - Checks for QR code canvas element
-   - Extracts as PNG screenshot
-   - Encodes to base64 for transport
-
-3. **Status Polling**
-   - Every 2 seconds, checks for chat interface
-   - Multiple selectors for reliability
-   - Timeout configurable (default: 300s)
-
-4. **Session Persistence**
-   - Once authenticated, session saved to disk
-   - Next launch automatically authenticated
-   - No re-scan needed unless logged out
-
-### Selectors Used
-
-```python
-# QR Code Detection
-"canvas[aria-label='Scan this QR code to link a device!']"
-
-# Authentication Verification
-"div[contenteditable='true'][data-tab='3']"  # Message input
-"#side"                                       # Chat list sidebar
-```
+3. **Session Expires:**
+   - WhatsApp logs you out after ~2 weeks inactive
+   - Just scan QR again to re-authenticate
 
 ---
 
-## 🛠️ Configuration
+## 🎨 Features in Detail
 
-### Environment Variables
+### HTML QR Code Viewer
 
-```bash
-# Session storage path
-WHATSAPP_STORAGE_PATH=storage/sessions
+Instead of showing base64 strings, the server creates a beautiful HTML page:
+- 📱 WhatsApp-themed design
+- 📋 Step-by-step scanning instructions
+- ⚠️ Helpful tips and warnings
+- 🎨 Modern, responsive UI
 
-# Logging level
-LOG_LEVEL=INFO
+### Message Direction Detection
+
+Correctly identifies who sent each message:
+- ✅ Your messages: `"sender": "me"`
+- ✅ Their messages: `"sender": "ContactName"`
+- ✅ Timestamps included
+
+### Multiline Message Support
+
+Send messages with line breaks:
+```
+You: "Send this poem to Sarah:
+      Stars above shine bright,
+      Dreams take flight tonight."
+
+Claude: ✅ Sent!
 ```
 
-### Browser Settings
+### Smart Contact Matching
 
-Configured in `browser.py`:
-- **Headless**: Always `True` (forced for production)
-- **Args**: `--no-sandbox`, `--disable-setuid-sandbox`, `--disable-dev-shm-usage`
-- **Persistent Context**: Sessions saved to disk
+Uses `.first` selector to handle multiple matches and avoid errors.
 
 ---
 
 ## 🐛 Troubleshooting
 
-### QR Code Not Appearing
+### "Contact not found"
+- Make sure contact name matches exactly (case-sensitive)
+- Use the exact name as saved in WhatsApp
+- Example: "John Smith" not "john smith"
+
+### "All messages showing as sent by me"
+- Fixed in latest version!
+- Update to get correct sender detection
+
+### "Multiline message error"
+- Fixed in latest version!
+- Multiline messages now work perfectly
+
+### "Strict mode violation"
+- Fixed in latest version!
+- Can now use read_chat and send_message in sequence
+
+### Browser won't close
+- Try: "Close WhatsApp browser"
+- If stuck, restart the MCP server
+
+---
+
+## ⚙️ Configuration
+
+### Environment Variables
 
 ```bash
-# Check if browser launched
-ls storage/sessions/
+# Optional: Custom session storage path
+WHATSAPP_STORAGE_PATH=storage/sessions
 
-# Check logs
-tail -f logs/app.log
-
-# Try manual test
-python demo_auth.py
+# Optional: Logging level
+LOG_LEVEL=INFO
 ```
 
-### Authentication Timeout
+### Browser Settings
 
-- Default timeout: 300 seconds (5 minutes)
-- QR codes refresh periodically - get new QR if expired
-- Check phone has internet connection
-
-### Windows Event Loop Issues (Python 3.13+)
-
-Already handled in `server.py` and `demo_auth.py`:
-```python
-asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
-```
+The browser runs in headless mode with:
+- No GUI (runs in background)
+- Session persistence
+- Anti-detection measures
+- Realistic user agent
 
 ---
 
-## 🚀 Production Deployment
+## 🎯 Tips & Tricks
 
-### Docker Example
-
-```dockerfile
-FROM python:3.11-slim
-
-# Install Playwright dependencies
-RUN playwright install --with-deps chromium
-
-WORKDIR /app
-COPY . .
-RUN pip install -r requirements.txt
-
-CMD ["python", "server.py"]
+### Batch Operations
+```
+"Send messages:
+- To John: 'Meeting at 3pm'
+- To Sarah: 'Thanks for your help'
+- To Mike: 'See you tomorrow'"
 ```
 
-### Systemd Service (Linux)
+### Monitor Conversations
+```
+"Check if John, Sarah, or Mike replied to me"
+```
 
-```ini
-[Unit]
-Description=WhatsApp MCP Server
-After=network.target
-
-[Service]
-Type=simple
-User=whatsapp
-WorkingDirectory=/opt/whatsapp-mcp
-ExecStart=/opt/whatsapp-mcp/.venv/bin/python server.py
-Restart=always
-
-[Install]
-WantedBy=multi-user.target
+### Clean Workflow
+```
+1. Send messages
+2. Check for replies
+3. Close browser when done
 ```
 
 ---
 
-## 📊 Performance
+## � Updates & Improvements
 
-- **Startup Time**: ~3-5 seconds (headless browser init)
-- **QR Extraction**: ~500ms
-- **Message Send**: ~2-3 seconds
-- **Memory Usage**: ~150-200MB (Chromium headless)
-- **Authentication Poll**: Every 2 seconds
+### Recent Fixes
+- ✅ Fixed message direction detection
+- ✅ Added multiline message support
+- ✅ Fixed strict mode violations
+- ✅ Added HTML QR viewer
+- ✅ Added browser cleanup tool
 
----
-
-## 🤝 Contributing
-
-Contributions welcome! Please:
-1. Fork the repository
-2. Create a feature branch
-3. Add tests for new features
-4. Submit a pull request
+### Removed Features
+- ❌ `watch_inbox` - Removed for simplicity
+- ❌ QR auto-refresh - Not needed with HTML viewer
 
 ---
 
-## 📄 License
+## � Notes
 
-MIT License - see LICENSE file
+- This is a **personal project** for learning and automation
+- Works great with Claude Desktop
+- Session data stored locally in `storage/sessions/`
+- Browser runs headless (no visible window)
+- QR codes open in your default browser for scanning
 
 ---
 
-## 🙏 Acknowledgments
+## 🙏 Credits
 
-- **Playwright** - Headless browser automation
+Built with:
+- **Playwright** - Browser automation
 - **FastMCP** - MCP server framework
 - **WhatsApp Web** - Web interface
 
 ---
 
-## 📞 Support
+## � License
 
-For issues, questions, or feature requests:
-- Open a GitHub issue
-- Check existing issues first
-- Provide logs and steps to reproduce
+MIT License - Feel free to use and modify!
 
-**Built with ❤️ for production WhatsApp automation**
+---
 
+**Made for personal WhatsApp automation through AI assistants** 🤖💬
