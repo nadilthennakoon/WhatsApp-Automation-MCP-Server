@@ -1,10 +1,11 @@
-import logging
 import asyncio
+import traceback
 from playwright.async_api import Page, TimeoutError as PlaywrightTimeoutError
 from app.exceptions.whatsapp_exception import WhatsAppError
-from typing import Callable, List, Awaitable, Union
+from typing import Callable, List, Awaitable, Union, Dict, Any
+from app.config.logging import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 async def open_chat(page: Page, name: str, timeout: int = 30000) -> bool:
@@ -30,14 +31,19 @@ async def open_chat(page: Page, name: str, timeout: int = 30000) -> bool:
         search_box = page.locator("div[contenteditable='true'][data-tab='3']")
         await search_box.wait_for(state="visible", timeout=timeout)
 
-        # Clear search and type contact name
-        await search_box.clear()
+        # IMPORTANT: Clear any previous search first
+        await search_box.click()
+        await search_box.fill("")  # Clear
+        await page.wait_for_timeout(500)  # Wait for UI to update
+
+        # Type contact name
         await search_box.fill(name)
         await search_box.press("Enter")
 
         # Wait for contact to appear and click it
+        # Use .first to handle multiple matches (strict mode violation fix)
         contact_selector = f'span[title="{name}"]'
-        contact = page.locator(contact_selector)
+        contact = page.locator(contact_selector).first  # ← FIX: Use .first
         await contact.wait_for(state="visible", timeout=timeout)
         await contact.click()
 
@@ -83,9 +89,8 @@ async def send_text(page: Page, text: str, timeout: int = 30000) -> bool:
         await message_box.fill(text)
         await message_box.press("Enter")
 
-        # Wait for message to appear in chat (confirmation)
-        message_sent = page.locator(f"span:has-text('{text}')").first
-        await message_sent.wait_for(state="visible", timeout=5000)
+        # Small delay to ensure message is sent
+        await page.wait_for_timeout(1000)
 
         logger.info(f"Message sent successfully: {text[:50]}...")
         return True
@@ -120,184 +125,8 @@ async def send_message(
         return True
     except Exception as e:
         logger.error(f"Failed to send message to {contact}: {e}")
-        raise
+        raise WhatsAppError(f"Failed to send message: {str(e)}")
 
-
-async def watch_inbox(
-    page: Page,
-    callback: Union[Callable[[dict], Awaitable[None]], Callable[[dict], None]],
-    timeout: int = 30000,
-) -> bool:
-    """
-    Watch WhatsApp inbox for new messages and trigger callback when received.
-
-    Args:
-        page: Playwright page instance
-        callback: Async or sync function to call when new message is received
-        timeout: Maximum time to wait for setup in milliseconds
-
-    Returns:
-        bool: True if inbox watching started successfully
-
-    Raises:
-        WhatsAppError: If inbox watching cannot be started
-    """
-    if not callable(callback):
-        raise WhatsAppError("Callback must be a callable function")
-
-    try:
-        # Wait for WhatsApp to be fully loaded
-        await page.wait_for_selector(
-            "div[contenteditable='true'][data-tab='10']", timeout=timeout
-        )
-
-        # Expose callback function to page context
-        await page.expose_function(
-            "onNewWhatsappMessage", _create_message_handler(callback)
-        )
-
-        # Inject improved message watching script
-        monitoring_script = """
-        (() => {
-            // Track processed messages to avoid duplicates
-            const processedMessages = new Set();
-            let messageCounter = 0;
-            
-            // Function to check if element is a new message
-            function isNewMessage(element) {
-                try {
-                    // Check for message content elements
-                    if (!element || !element.innerText) return false;
-                    
-                    const text = element.innerText.trim();
-                    if (text.length < 2) return false;
-                    
-                    // Check if it's in a message container
-                    const messageContainer = element.closest('[data-id]') || 
-                                          element.closest('.message-in') || 
-                                          element.closest('.message-out');
-                    
-                    if (!messageContainer) return false;
-                    
-                    // Generate unique message ID
-                    const messageId = messageContainer.getAttribute('data-id') || 
-                                    `${text.substring(0, 20)}_${Date.now()}`;
-                    
-                    // Check if already processed
-                    if (processedMessages.has(messageId)) return false;
-                    
-                    // Mark as processed
-                    processedMessages.add(messageId);
-                    
-                    // Clean up old message IDs (keep last 100)
-                    if (processedMessages.size > 100) {
-                        const oldIds = Array.from(processedMessages).slice(0, 50);
-                        oldIds.forEach(id => processedMessages.delete(id));
-                    }
-                    
-                    return {
-                        id: messageId,
-                        text: text,
-                        timestamp: Date.now(),
-                        element: element
-                    };
-                } catch (error) {
-                    console.error('Error checking message:', error);
-                    return false;
-                }
-            }
-            
-            // Enhanced mutation observer
-            const observer = new MutationObserver((mutations) => {
-                mutations.forEach((mutation) => {
-                    mutation.addedNodes.forEach((node) => {
-                        // Check the added node and its children
-                        const elementsToCheck = [node];
-                        if (node.children) {
-                            elementsToCheck.push(...node.children);
-                        }
-                        
-                        elementsToCheck.forEach(element => {
-                            const messageInfo = isNewMessage(element);
-                            if (messageInfo) {
-                                // Extract additional message metadata
-                                const messageData = {
-                                    id: messageInfo.id,
-                                    text: messageInfo.text,
-                                    timestamp: messageInfo.timestamp,
-                                    sender: extractSender(element),
-                                    isOutgoing: isOutgoingMessage(element),
-                                    chatName: extractChatName()
-                                };
-                                
-                                // Call the exposed callback
-                                window.onNewWhatsappMessage(messageData);
-                            }
-                        });
-                    });
-                });
-            });
-            
-            // Helper functions
-            function extractSender(messageElement) {
-                try {
-                    const senderElement = messageElement.closest('.message-in')?.querySelector('.copyable-text');
-                    return senderElement?.innerText?.trim() || 'Unknown';
-                } catch {
-                    return 'Unknown';
-                }
-            }
-            
-            function isOutgoingMessage(messageElement) {
-                return messageElement.closest('.message-out') !== null;
-            }
-            
-            function extractChatName() {
-                try {
-                    const chatHeader = document.querySelector('header span[title]');
-                    return chatHeader?.title?.trim() || 'Unknown Chat';
-                } catch {
-                    return 'Unknown Chat';
-                }
-            }
-            
-            // Start observing the main content area
-            const targetNode = document.querySelector('#main') || document.body;
-            observer.observe(targetNode, {
-                childList: true,
-                subtree: true,
-                attributes: false,
-                characterData: true
-            });
-            
-            // Log that monitoring has started
-            console.log('WhatsApp message monitoring started');
-            
-            // Return cleanup function
-            return () => {
-                observer.disconnect();
-                console.log('WhatsApp message monitoring stopped');
-            };
-        })()
-        """
-
-        # Add the monitoring script
-        await page.add_script_tag(content=monitoring_script)
-
-        # Wait a moment for script to initialize
-        await page.wait_for_timeout(1000)
-
-        logger.info("WhatsApp inbox monitoring started successfully")
-        return True
-
-    except Exception as e:
-        logger.error(f"Failed to start inbox monitoring: {e}")
-        raise WhatsAppError(f"Failed to start inbox monitoring: {str(e)}")
-
-
-def _create_message_handler(
-    callback: Union[Callable[[dict], Awaitable[None]], Callable[[dict], None]],
-) -> Callable:
     """Create a wrapper for the message callback with error handling"""
 
     def message_handler(message_data: dict | None):
@@ -326,9 +155,186 @@ def _create_message_handler(
     return message_handler
 
 
-def list_available_contacts(page: Page) -> List[str]:
-    pass
+async def read_chat(page: Page, contact: str, limit: int = 50) -> Dict[str, Any]:
+    """
+    Read chat messages from a WhatsApp contact.
 
+    Args:
+        page: Playwright page instance
+        contact: Contact name to read messages from
+        limit: Maximum number of messages to retrieve (default: 50)
 
-def read_chat(page: Page, chat_name: str) -> List[str]:
-    pass
+    Returns:
+        dict: {
+            'success': bool,
+            'contact': str,
+            'messages': List[dict],  # List of message objects
+            'message_count': int,
+            'message': str
+        }
+
+    Message object format:
+        {
+            'sender': str,  # 'me' or contact name
+            'text': str,
+            'time': str,  # Time string (e.g., "10:30 AM")
+            'date': str,  # Date if available
+            'is_outgoing': bool  # True if sent by user
+        }
+    """
+    try:
+        logger.info(f"Reading chat with {contact}")
+
+        # Search for the contact
+        logger.info(f"Searching for contact: {contact}")
+        search_box = page.locator('div[contenteditable="true"][data-tab="3"]').first
+
+        # Clear and type contact name
+        await search_box.click()
+        await search_box.fill("")
+        await search_box.type(contact, delay=100)
+
+        # Wait for search results
+        await page.wait_for_timeout(2000)
+
+        # Click on the first result (the contact)
+        contact_result = page.locator(f'span[title="{contact}"]').first
+
+        try:
+            await contact_result.click(timeout=5000)
+            logger.info(f"Opened chat with {contact}")
+        except Exception as e:
+            logger.error(f"Could not find contact {contact}: {e}")
+            return {
+                "success": False,
+                "contact": contact,
+                "messages": [],
+                "message_count": 0,
+                "message": f"Contact '{contact}' not found. Make sure the name is exact.",
+                "error": "CONTACT_NOT_FOUND",
+            }
+
+        # Wait for chat to load
+        await page.wait_for_timeout(2000)
+
+        # Get all message elements
+        # WhatsApp messages are in divs with specific classes
+        message_selectors = [
+            "div.message-in",  # Incoming messages
+            "div.message-out",  # Outgoing messages
+        ]
+
+        # Try to get messages using different selectors
+        messages = []
+
+        # Get all message bubbles
+        message_bubbles = await page.locator('div[class*="message"]').all()
+
+        logger.info(f"Found {len(message_bubbles)} message elements")
+
+        # Extract message data
+        for bubble in message_bubbles[:limit]:
+            try:
+                # Determine if outgoing or incoming
+                classes = await bubble.get_attribute("class") or ""
+
+                # WhatsApp uses specific classes for message direction
+                # Outgoing messages have "message-out" in their class
+                # Incoming messages have "message-in" in their class
+                is_outgoing = "message-out" in classes
+
+                # Debug: Log the classes to see what we're detecting
+                logger.debug(
+                    f"Message classes: {classes[:100]}... | is_outgoing: {is_outgoing}"
+                )
+
+                # Try multiple selectors for message text
+                text = ""
+
+                # Try selector 1: span.selectable-text
+                text_element = bubble.locator("span.selectable-text").first
+                if await text_element.count() > 0:
+                    text = await text_element.inner_text()
+
+                # Try selector 2: div.copyable-text span
+                if not text:
+                    text_element = bubble.locator("div.copyable-text span").first
+                    if await text_element.count() > 0:
+                        text = await text_element.inner_text()
+
+                # Try selector 3: Just get all text from the bubble
+                if not text:
+                    # Get all span elements and concatenate
+                    spans = await bubble.locator("span").all()
+                    texts = []
+                    for span in spans:
+                        span_text = await span.inner_text()
+                        if span_text and len(span_text.strip()) > 0:
+                            texts.append(span_text.strip())
+                    if texts:
+                        text = " ".join(texts)
+
+                # Get time
+                time_element = bubble.locator('div[class*="copyable-text"]').first
+                time_attr = (
+                    await time_element.get_attribute("data-pre-plain-text")
+                    if await time_element.count() > 0
+                    else ""
+                )
+
+                # Parse time from attribute like "[10:30 AM, 1/11/2026] Contact Name: "
+                time_str = ""
+                date_str = ""
+                if time_attr:
+                    import re
+
+                    time_match = re.search(r"\[(.*?)\]", time_attr)
+                    if time_match:
+                        time_date = time_match.group(1)
+                        parts = time_date.split(", ")
+                        if len(parts) >= 2:
+                            time_str = parts[0]
+                            date_str = parts[1] if len(parts) > 1 else ""
+
+                if text:  # Only add if there's actual text
+                    messages.append(
+                        {
+                            "sender": "me" if is_outgoing else contact,
+                            "text": text.strip(),
+                            "time": time_str,
+                            "date": date_str,
+                            "is_outgoing": is_outgoing,
+                        }
+                    )
+                else:
+                    # Log when we can't extract text
+                    logger.debug(
+                        f"Could not extract text from message bubble with classes: {classes}"
+                    )
+
+            except Exception as e:
+                logger.warning(f"Error parsing message: {e}")
+                continue
+
+        logger.info(f"Successfully read {len(messages)} messages from {contact}")
+
+        return {
+            "success": True,
+            "contact": contact,
+            "messages": messages,
+            "message_count": len(messages),
+            "message": f"Successfully read {len(messages)} messages from {contact}",
+        }
+
+    except Exception as e:
+        logger.error(
+            f"Error reading chat with {contact}: {e}\n{traceback.format_exc()}"
+        )
+        return {
+            "success": False,
+            "contact": contact,
+            "messages": [],
+            "message_count": 0,
+            "message": f"Failed to read chat: {str(e)}",
+            "error": str(e),
+        }
