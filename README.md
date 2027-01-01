@@ -2,7 +2,6 @@
 
 A personal project for automating WhatsApp Web through AI assistants like Claude Desktop using the Model Context Protocol (MCP).
 
-[![M8ven Verified](https://m8ven.ai/badge/mcp/nadilthennakoon/whatsapp-automation-mcp-server?variant=verified)](https://m8ven.ai/mcp/nadilthennakoon/whatsapp-automation-mcp-server?s=readme)
 [![M8ven Verified](https://m8ven.ai/badge/mcp/nadilthennakoon-whatsapp-automation-mcp-server-s3juqu?variant=verified&v=94ca2556357c18fdd77e461d671c1a7e)](https://m8ven.ai/mcp/nadilthennakoon-whatsapp-automation-mcp-server-s3juqu?s=readme)
 ---
 
